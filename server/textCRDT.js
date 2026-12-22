@@ -1,8 +1,11 @@
+
+
 class TextCRDT{
     constructor(clientId){
         this.clientId=clientId;
         this.clock=0;
         this.nodes=new Map();
+        this.children=new Map();
         this.pendingDeletes=new Set();
     }
 
@@ -48,15 +51,29 @@ class TextCRDT{
             if(alreadydeleted){
                 this.pendingDeletes.delete(op.id);
             }
-            this.nodes.set(op.id,{
+            // this.nodes.set(op.id,{
+            //     id:op.id,
+            //     clock:op.clock,
+            //     clientId:op.clientId,
+            //     char:op.char,
+            //     prevId:op.prevId,
+            //     deleted:alreadydeleted,
+            // })
+            const node={
                 id:op.id,
                 clock:op.clock,
                 clientId:op.clientId,
                 char:op.char,
                 prevId:op.prevId,
-                deleted:alreadydeleted,
-            })
+                deleted:alreadydeleted
+            }
+            this.nodes.set(op.id,node);
+            if(!this.children.has(op.prevId)){
+                this.children.set(op.prevId,[]);
+            }
+            this.children.get(op.prevId).push(node);
         }
+        
         if(op.type === 'delete'){
             if(this.nodes.has(op.targetId)){
                 let current=this.nodes.get(op.targetId);
@@ -73,16 +90,14 @@ class TextCRDT{
         const result=[];
 
         const nodes=(parentId)=>{
-            const children=[...this.nodes.values()]
-                .filter((n)=> n.prevId === parentId)
-                .sort((a,b)=>{
-                    if(b.clock !== a.clock) return b.clock - a.clock;
-                    return b.clientId > a.clientId ? 1:b.clientId <a.clientId ? -1 :0;
-                })
-                for(const child of children){
-                    if(!child.deleted) result.push(child);
-                    nodes(child.id);
-                }
+            const children=[...(this.children.get(parentId) || [])].sort((a,b)=>{
+                if(b.clock!==a.clock) return b.clock - a.clock;
+                return b.clientId > a.clientId ? 1:b.clientId<a.clientId?-1:0
+            })
+            for(const child of children){
+                     if(!child.deleted) result.push(child);
+                     nodes(child.id);
+                 }
         }
 
         nodes("ROOT");
@@ -92,22 +107,28 @@ class TextCRDT{
     getText(){
         return this.getVisibleNodes().map((n)=>n.char).join("");
     }
+
+    exportState(){
+        return{
+            clock:this.clock,
+            nodes:[...this.nodes.values()],
+            pendingDeletes:[...this.pendingDeletes]
+        };
+    }
+
+    static fromState(clientId,state){
+        const crdt=new TextCRDT(clientId);
+        if(!state) return crdt;
+        crdt.clock=state.clock;
+        crdt.pendingDeletes=new Set(state.pendingDeletes||[]);
+
+        for(const node of state.nodes || []){
+            crdt.nodes.set(node.id,node);
+            if(!crdt.children.has(node.prevId)) crdt.children.set(node.prevId,[]);
+            crdt.children.get(node.prevId).push(node);
+        }
+        return crdt;
+
+    }
 } 
-
-// --- Quick test (run: node crdt.js) ---
-const a = new TextCRDT("A");
-const b = new TextCRDT("B");
-
-const op1 = a.insert("a", 0);
-b.apply(op1); // both now have "a"
-
-// Offline concurrent edits at the same spot (after "a")
-const opA = a.insert("X", 1);
-const opB = b.insert("Y", 1);
-
-// Sync in opposite orders
-a.apply(opB);
-b.apply(opA);
-
-console.log("A:", a.getText()); // should be "aYX"
-console.log("B:", b.getText()); // should be "aYX"
+export default TextCRDT;

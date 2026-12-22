@@ -3,6 +3,7 @@ class TextCRDT{
         this.clientId=clientId;
         this.clock=0;
         this.nodes=new Map();
+        this.children=new Map();
         this.pendingDeletes=new Set();
     }
 
@@ -48,15 +49,29 @@ class TextCRDT{
             if(alreadydeleted){
                 this.pendingDeletes.delete(op.id);
             }
-            this.nodes.set(op.id,{
+            // this.nodes.set(op.id,{
+            //     id:op.id,
+            //     clock:op.clock,
+            //     clientId:op.clientId,
+            //     char:op.char,
+            //     prevId:op.prevId,
+            //     deleted:alreadydeleted,
+            // })
+            const node={
                 id:op.id,
                 clock:op.clock,
                 clientId:op.clientId,
                 char:op.char,
                 prevId:op.prevId,
-                deleted:alreadydeleted,
-            })
+                deleted:alreadydeleted
+            }
+            this.nodes.set(op.id,node);
+            if(!this.children.has(op.prevId)){
+                this.children.set(op.prevId,[]);
+            }
+            this.children.get(op.prevId).push(node);
         }
+
         if(op.type === 'delete'){
             if(this.nodes.has(op.targetId)){
                 let current=this.nodes.get(op.targetId);
@@ -73,16 +88,14 @@ class TextCRDT{
         const result=[];
 
         const nodes=(parentId)=>{
-            const children=[...this.nodes.values()]
-                .filter((n)=> n.prevId === parentId)
-                .sort((a,b)=>{
-                    if(b.clock !== a.clock) return b.clock - a.clock;
-                    return b.clientId > a.clientId ? 1:b.clientId <a.clientId ? -1 :0;
-                })
-                for(const child of children){
-                    if(!child.deleted) result.push(child);
-                    nodes(child.id);
-                }
+            const children=[...(this.children.get(parentId) || [])].sort((a,b)=>{
+                if(b.clock!==a.clock) return b.clock - a.clock;
+                return b.clientId > a.clientId ? 1:b.clientId<a.clientId?-1:0
+            })
+            for(const child of children){
+                     if(!child.deleted) result.push(child);
+                     nodes(child.id);
+                 }
         }
 
         nodes("ROOT");
