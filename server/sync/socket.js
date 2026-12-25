@@ -3,6 +3,7 @@ import Op from "../models/Op.js";
 import { opKey } from "../lib/ops.js";
 import { loadRoom } from "./rooms.js";
 import { ingestOp } from "./ingestOP.js";
+import { getRole } from "../lib/access.js";
 
 
 
@@ -13,19 +14,27 @@ wss.on("connection", async (ws, req) => {
   const docId = url.searchParams.get("docId") || "demo";
   const rawSince = Number(url.searchParams.get("since") || 0);
   const since = Number.isInteger(rawSince) && rawSince >= 0 ? rawSince : 0;
-  const roomReady = loadRoom(docId);
-
+  
   ws.isAlive = true;
   ws.on("pong", () => { ws.isAlive = true; });
   ws.on("error", (err) => console.error("ws error:", err));
+  
+  // who are you?
+  let userId;
+  try { userId = verifyToken(url.searchParams.get("token")).userId; }
+  catch { return ws.close(1008, "please log in"); }
 
+  const roomReady = loadRoom(docId);
+  const ready=Promise.all([roomReady,getRole(docId,userId)]);
+  
   ws.on("message", (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (msg?.type !== "op") return;
 
-    roomReady
-      .then((room) => {
+    ready
+      .then(([room,role]) => {
+        if(role!=='owner' && role!=='editor') return;
         room.queue = room.queue
           .then(async()=>{
             await ingestOp(docId,room,msg.op);

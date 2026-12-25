@@ -5,11 +5,13 @@ import cors from "cors";
 import mongoose from "mongoose";
 import docsRouter from "./routes/docs.js";
 import { attachSocket } from "./sync/socket.js";
+import authRouter from "./routes/auth.js";
 
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use("/api/auth", authRouter);
 app.use("/api/docs",docsRouter)
 
 const server = http.createServer(app);
