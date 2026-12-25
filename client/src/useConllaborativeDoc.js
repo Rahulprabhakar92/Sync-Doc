@@ -53,7 +53,7 @@ export function useCollaborativeDoc(docId='demo'){
             for(const op of queueRef.current){
                 ws.send(JSON.stringify({type:"op",op}));
             }
-            queueRef.current=[];
+
         };
 
        ws.onmessage=(event)=>{
@@ -67,7 +67,8 @@ export function useCollaborativeDoc(docId='demo'){
         }else if(msg.type==='op'){
             crdt.apply(msg.op)
             if(synced) lastSeqRef.current=Math.max(lastSeqRef.current,msg.seq)
-
+        }else if(msg.type ==="ack"){
+            queueRef.current=queueRef.current.filter(op=>opKey(op)!==msg.key);
         }
         setText(crdt.getText());
        }
@@ -75,13 +76,14 @@ export function useCollaborativeDoc(docId='demo'){
        return(()=>ws.close());
 
     },[online,docId,clientId])
+    const opKey = (op) => (op.targetId ? `del:${op.targetId}` : `ins:${op.id}`);
 
     const sendop=(op)=>{
         const ws=wsRef.current;
+        queueRef.current.push(op);
+
         if(ws && ws.readyState === WebSocket.OPEN){
             ws.send(JSON.stringify({type:"op",op}));
-        }else{
-            queueRef.current.push(op);
         }
     };
 
