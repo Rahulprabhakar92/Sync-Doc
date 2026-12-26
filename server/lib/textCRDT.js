@@ -89,20 +89,20 @@ class TextCRDT{
     getVisibleNodes(){
         const result=[];
 
-        const nodes=(parentId)=>{
-            const children=[...(this.children.get(parentId) || [])].sort((a,b)=>{
+        const sorted=(parentId)=>[...(this.children.get(parentId) || [])].sort((a,b)=>{
                 if(b.clock!==a.clock) return b.clock - a.clock;
                 return b.clientId > a.clientId ? 1:b.clientId<a.clientId?-1:0
             })
-            for(const child of children){
-                     if(!child.deleted) result.push(child);
-                     nodes(child.id);
-                 }
+            const stack=sorted("ROOT").reverse();
+
+            while(stack.length>0){
+                const node=stack.pop();
+                if(!node.deleted) result.push(node);
+                for(const child of sorted(node.id).reverse()) stack.push(child);
+            }
+            return result;
         }
 
-        nodes("ROOT");
-        return result;
-    }
 
     getText(){
         return this.getVisibleNodes().map((n)=>n.char).join("");
